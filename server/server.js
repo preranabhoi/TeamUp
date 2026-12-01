@@ -1,0 +1,70 @@
+import express from "express";
+import dotenv from "dotenv";
+import cors from "cors";
+import helmet from "helmet";
+import connectDB from "./config/db.js";
+import authRoutes from "./routes/authRoutes.js";
+import projectRoutes from "./routes/projectRoutes.js";
+import requestRoutes from "./routes/requestRoutes.js";
+import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
+
+dotenv.config();
+
+const app = express();
+
+// Security headers
+app.use(helmet());
+
+// CORS configuration using CLIENT_URL from environment variables
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no Origin header (e.g., curl, Postman, server-to-server)
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      const corsError = new Error("Not allowed by CORS");
+      corsError.statusCode = 403;
+      return callback(corsError);
+    },
+    credentials: true,
+  })
+);
+
+// Body parser
+app.use(express.json({ limit: "100kb" }));
+
+// Health check endpoint
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "TeamUp backend API is running",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// API routes
+app.use("/api/auth", authRoutes);
+app.use("/api/projects", projectRoutes);
+app.use("/api/requests", requestRoutes);
+
+// 404 and centralized error handling
+app.use(notFound);
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 5000;
+
+const startServer = async () => {
+  await connectDB();
+
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+};
+
+startServer();
