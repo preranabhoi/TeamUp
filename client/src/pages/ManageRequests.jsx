@@ -70,16 +70,17 @@ const ManageRequests = () => {
       const updatedProj = await projectService.getProjectById(projectId);
       setProject(updatedProj.project);
 
+      const emailNote =
+        res.emailStatus === "Email Sent"
+          ? "Email notification delivered."
+          : res.emailStatus === "Email Failed"
+          ? "In-app notification sent, but email delivery failed."
+          : "In-app notification sent (SMTP not configured for email).";
+
       if (status === "Accepted") {
-        showToast(
-          "Application accepted! An email notification to the applicant has been requested by the backend.",
-          "success"
-        );
+        showToast(`Application accepted! ${emailNote}`, "success");
       } else {
-        showToast(
-          "Application rejected. An email notification has been requested by the backend.",
-          "info"
-        );
+        showToast(`Application rejected. ${emailNote}`, "info");
       }
     } catch (err) {
       showToast(

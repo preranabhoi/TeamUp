@@ -2,6 +2,8 @@ import { useState } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
+import { SocketProvider } from "./context/SocketContext";
+import { NotificationProvider } from "./context/NotificationContext";
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/ProtectedRoute";
@@ -17,6 +19,7 @@ import MyProjects from "./pages/MyProjects";
 import ManageRequests from "./pages/ManageRequests";
 import MyApplications from "./pages/MyApplications";
 import ProjectWorkspace from "./pages/ProjectWorkspace";
+import Notifications from "./pages/Notifications";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
 
@@ -156,6 +159,16 @@ const AppRoutes = () => {
         }
       />
       <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <Notifications />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/profile"
         element={
           <ProtectedRoute>
@@ -184,7 +197,11 @@ const App = () => {
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
-          <AppRoutes />
+          <SocketProvider>
+            <NotificationProvider>
+              <AppRoutes />
+            </NotificationProvider>
+          </SocketProvider>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

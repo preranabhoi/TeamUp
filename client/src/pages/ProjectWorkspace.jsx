@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Copy,
   RefreshCw,
-  Info,
   LayoutGrid,
   ShieldAlert,
   CheckCircle2,
@@ -17,12 +16,16 @@ import {
   Link as LinkIcon,
   Mail,
   Send,
+  MessageSquare,
+  FolderOpen,
 } from "lucide-react";
 import { projectService } from "../services/projectService";
 import { githubService } from "../services/githubService";
 import { getApiErrorMessage } from "../services/api";
 import { useToast } from "../context/ToastContext";
 import LoadingSpinner from "../components/LoadingSpinner";
+import ChatWindow from "../components/chat/ChatWindow";
+import FileList from "../components/files/FileList";
 
 const INVITATION_BADGE_MAP = {
   "Not Invited": "badge-neutral",
@@ -208,7 +211,7 @@ const ProjectWorkspace = () => {
         </Link>
       </div>
 
-      {/* A. Workspace Header */}
+      {/* Workspace Header */}
       <div className="card workspace-header-card">
         <div className="request-card-header">
           <div>
@@ -267,7 +270,7 @@ const ProjectWorkspace = () => {
         </div>
       </div>
 
-      {/* B. Workspace Navigation Tabs */}
+      {/* Workspace Navigation Tabs */}
       <div className="workspace-tabs" role="tablist" aria-label="Workspace sections">
         <button
           type="button"
@@ -305,16 +308,27 @@ const ProjectWorkspace = () => {
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "info"}
-          className={`workspace-tab ${activeTab === "info" ? "active" : ""}`}
-          onClick={() => setActiveTab("info")}
+          aria-selected={activeTab === "chat"}
+          className={`workspace-tab ${activeTab === "chat" ? "active" : ""}`}
+          onClick={() => setActiveTab("chat")}
         >
-          <Info size={16} />
-          <span>Project Information</span>
+          <MessageSquare size={16} />
+          <span>Chat</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "files"}
+          className={`workspace-tab ${activeTab === "files" ? "active" : ""}`}
+          onClick={() => setActiveTab("files")}
+        >
+          <FolderOpen size={16} />
+          <span>Files</span>
         </button>
       </div>
 
-      {/* C. Overview Section */}
+      {/* Tab 1: Overview */}
       {activeTab === "overview" && (
         <div className="details-layout">
           <div className="card">
@@ -329,7 +343,7 @@ const ProjectWorkspace = () => {
               Required Skills
             </h3>
             {project.requiredSkills?.length > 0 ? (
-              <div className="skills-list">
+              <div className="skills-list" style={{ marginBottom: "22px" }}>
                 {project.requiredSkills.map((skill) => (
                   <span key={skill} className="skill-chip">
                     {skill}
@@ -337,15 +351,58 @@ const ProjectWorkspace = () => {
                 ))}
               </div>
             ) : (
-              <p className="form-hint">No specific required skills listed.</p>
+              <p className="form-hint" style={{ marginBottom: "22px" }}>
+                No specific required skills listed.
+              </p>
             )}
+
+            <h3 style={{ margin: "0 0 10px", fontSize: "1rem" }}>
+              Team Members ({teamMembers.length})
+            </h3>
+            <div className="list-stack">
+              {teamMembers.map((member) => (
+                <div
+                  key={member._id}
+                  className="creator-box"
+                  style={{ marginBottom: 0 }}
+                >
+                  <span className="user-avatar-sm">
+                    {member.name?.[0]?.toUpperCase() || "M"}
+                  </span>
+                  <div style={{ flex: 1 }}>
+                    <strong>{member.name}</strong>
+                    <div className="form-hint">
+                      {member.githubUsername
+                        ? `@${member.githubUsername}`
+                        : member.email}
+                    </div>
+                  </div>
+                  <span
+                    className={`badge ${
+                      member.role === "creator" ? "badge-violet" : "badge-open"
+                    }`}
+                  >
+                    {member.role === "creator" ? "Creator" : "Member"}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="list-stack">
             <div className="card">
               <h3 style={{ margin: "0 0 8px", fontSize: "1rem" }}>
-                Team Progress
+                Team Capacity &amp; Status
               </h3>
+              <div style={{ marginBottom: "10px" }}>
+                <span
+                  className={`badge ${
+                    project.status === "Open" ? "badge-open" : "badge-closed"
+                  }`}
+                >
+                  {project.status}
+                </span>
+              </div>
               <div
                 style={{
                   display: "flex",
@@ -395,7 +452,7 @@ const ProjectWorkspace = () => {
         </div>
       )}
 
-      {/* D. Team Members Section */}
+      {/* Tab 2: Team Members */}
       {activeTab === "members" && (
         <div className="members-grid">
           {teamMembers.map((member) => (
@@ -469,10 +526,9 @@ const ProjectWorkspace = () => {
         </div>
       )}
 
-      {/* E. GitHub Repository & Access Management Section */}
+      {/* Tab 3: GitHub Repository & Access Management */}
       {activeTab === "github" && (
         <div className="list-stack">
-          {/* Repository Card */}
           <div className="card">
             <div className="request-card-header">
               <div>
@@ -553,7 +609,6 @@ const ProjectWorkspace = () => {
             )}
           </div>
 
-          {/* Creator View: Manage GitHub Access */}
           {isCreator ? (
             <div className="card">
               <div
@@ -614,7 +669,6 @@ const ProjectWorkspace = () => {
                 </div>
               </div>
 
-              {/* Creator GitHub Account Status Banner */}
               {githubIntegration?.configured ? (
                 githubIntegration?.creatorConnected ? (
                   <div className="alert alert-success">
@@ -772,7 +826,6 @@ const ProjectWorkspace = () => {
                 </div>
               )}
 
-              {/* Manual Invitation Fallback Instructions */}
               {githubRepoUrl &&
                 (manualFallbackMember ||
                   acceptedMembers.some(
@@ -788,9 +841,7 @@ const ProjectWorkspace = () => {
                       <strong>not</strong> send an automatic invite):
                     </p>
                     <ol>
-                      <li>
-                        Copy the student&apos;s GitHub username below.
-                      </li>
+                      <li>Copy the student&apos;s GitHub username below.</li>
                       <li>
                         Open your repository on GitHub and go to{" "}
                         <strong>Settings → Collaborators</strong>.
@@ -850,7 +901,6 @@ const ProjectWorkspace = () => {
                 )}
             </div>
           ) : (
-            /* Accepted Member View: GitHub Access Status */
             <div className="card">
               <div
                 style={{
@@ -948,66 +998,18 @@ const ProjectWorkspace = () => {
         </div>
       )}
 
-      {/* F. Project Information Section */}
-      {activeTab === "info" && (
-        <div className="card">
-          <h2 style={{ margin: "0 0 18px", fontSize: "1.18rem" }}>
-            Project Information
-          </h2>
+      {/* Tab 4: Real-Time Chat */}
+      {activeTab === "chat" && (
+        <ChatWindow
+          projectId={projectId}
+          projectTitle={project.title}
+          memberCount={teamMembers.length}
+        />
+      )}
 
-          <div className="info-grid">
-            <div>
-              <p className="profile-field-label">Category</p>
-              <p className="profile-field-value">{project.category}</p>
-            </div>
-            <div>
-              <p className="profile-field-label">Status</p>
-              <p className="profile-field-value">{project.status}</p>
-            </div>
-            <div>
-              <p className="profile-field-label">Team Capacity</p>
-              <p className="profile-field-value">
-                {project.currentTeamSize} / {project.teamSize} members (
-                {project.availableSpots} open spots)
-              </p>
-            </div>
-            <div>
-              <p className="profile-field-label">Your Workspace Role</p>
-              <p className="profile-field-value">
-                {isCreator ? "Project Creator" : "Accepted Team Member"}
-              </p>
-            </div>
-            <div>
-              <p className="profile-field-label">Created On</p>
-              <p className="profile-field-value">
-                {project.createdAt
-                  ? new Date(project.createdAt).toLocaleDateString(undefined, {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })
-                  : "N/A"}
-              </p>
-            </div>
-            <div>
-              <p className="profile-field-label">GitHub Repository</p>
-              <p className="profile-field-value">
-                {githubRepoUrl ? (
-                  <a
-                    href={githubRepoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: "var(--primary)", fontWeight: 600 }}
-                  >
-                    {project.githubRepoOwner}/{project.githubRepoName}
-                  </a>
-                ) : (
-                  "Not linked yet"
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
+      {/* Tab 5: Secure File Sharing */}
+      {activeTab === "files" && (
+        <FileList projectId={projectId} isCreator={isCreator} />
       )}
     </div>
   );

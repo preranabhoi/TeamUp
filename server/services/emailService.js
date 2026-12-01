@@ -8,11 +8,14 @@ const escapeHtml = (value = "") =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-const getAppUrl = () => process.env.APP_URL || process.env.CLIENT_URL || "http://localhost:5173";
+const getAppUrl = () => {
+  const raw = process.env.APP_URL || process.env.CLIENT_URL || "http://localhost:5173";
+  return raw.split(",")[0].trim();
+};
 
 const wrapEmailLayout = ({ heading, bodyHtml }) => `
   <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #1f2937; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
-    <div style="background-color: #2563eb; color: #ffffff; padding: 18px 24px;">
+    <div style="background-color: #4f46e5; color: #ffffff; padding: 18px 24px;">
       <h2 style="margin: 0; font-size: 20px;">TeamUp</h2>
       <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.9;">Find Your Project Teammates</p>
     </div>
@@ -40,10 +43,10 @@ export const sendNewJoinRequestEmail = async ({
   const safeCreator = escapeHtml(creatorName);
   const safeApplicant = escapeHtml(applicantName);
   const safeTitle = escapeHtml(projectTitle);
-  const projectLink = `${getAppUrl()}/projects/${projectId}`;
+  const requestsLink = `${getAppUrl()}/projects/${projectId}/requests`;
 
   const subject = `New join request for "${projectTitle}" on TeamUp`;
-  const text = `Hi ${creatorName},\n\n${applicantName} has applied to join your project "${projectTitle}". A new request is waiting for your review on TeamUp (${projectLink}).`;
+  const text = `Hi ${creatorName},\n\n${applicantName} has applied to join your project "${projectTitle}". A new request is waiting for your review on TeamUp (${requestsLink}).`;
   const html = wrapEmailLayout({
     heading: "New Collaboration Request",
     bodyHtml: `
@@ -51,7 +54,7 @@ export const sendNewJoinRequestEmail = async ({
       <p><strong>${safeApplicant}</strong> has applied to join your project <strong>"${safeTitle}"</strong>.</p>
       <p>A new request is waiting for your review.</p>
       <p style="margin: 20px 0;">
-        <a href="${escapeHtml(projectLink)}" style="background-color: #2563eb; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px; display: inline-block;">
+        <a href="${escapeHtml(requestsLink)}" style="background-color: #4f46e5; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px; display: inline-block;">
           Review Request
         </a>
       </p>
@@ -72,19 +75,19 @@ export const sendRequestAcceptedEmail = async ({
 }) => {
   const safeApplicant = escapeHtml(applicantName);
   const safeTitle = escapeHtml(projectTitle);
-  const projectLink = `${getAppUrl()}/projects/${projectId}`;
+  const workspaceLink = `${getAppUrl()}/projects/${projectId}/workspace`;
 
   const subject = `Your request to join "${projectTitle}" was accepted!`;
-  const text = `Hi ${applicantName},\n\nGreat news! Your request to join the project "${projectTitle}" has been accepted. Visit TeamUp (${projectLink}) to get started with your team.`;
+  const text = `Hi ${applicantName},\n\nGreat news! Your request to join the project "${projectTitle}" has been accepted. Open your Project Workspace (${workspaceLink}) to collaborate with your team.`;
   const html = wrapEmailLayout({
     heading: "Application Accepted!",
     bodyHtml: `
       <p>Hi <strong>${safeApplicant}</strong>,</p>
       <p>Great news! Your request to join <strong>"${safeTitle}"</strong> has been <strong style="color: #16a34a;">accepted</strong>.</p>
-      <p>You are now part of the project team.</p>
+      <p>You now have access to the Project Workspace, team chat, and shared files.</p>
       <p style="margin: 20px 0;">
-        <a href="${escapeHtml(projectLink)}" style="background-color: #16a34a; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px; display: inline-block;">
-          View Project
+        <a href="${escapeHtml(workspaceLink)}" style="background-color: #16a34a; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px; display: inline-block;">
+          Open Project Workspace
         </a>
       </p>
     `,
@@ -103,10 +106,10 @@ export const sendRequestRejectedEmail = async ({
 }) => {
   const safeApplicant = escapeHtml(applicantName);
   const safeTitle = escapeHtml(projectTitle);
-  const exploreLink = `${getAppUrl()}/projects`;
+  const exploreLink = `${getAppUrl()}/explore`;
 
   const subject = `Update on your request for "${projectTitle}"`;
-  const text = `Hi ${applicantName},\n\nYour request to join "${projectTitle}" was not accepted at this time. Don't be discouraged—keep exploring other projects on TeamUp (${exploreLink})!`;
+  const text = `Hi ${applicantName},\n\nYour request to join "${projectTitle}" was not accepted at this time. Keep exploring other projects on TeamUp (${exploreLink})!`;
   const html = wrapEmailLayout({
     heading: "Application Status Update",
     bodyHtml: `
@@ -114,7 +117,7 @@ export const sendRequestRejectedEmail = async ({
       <p>Your request to join <strong>"${safeTitle}"</strong> was updated to <strong>Rejected</strong>.</p>
       <p>There are plenty of other student projects looking for your skills on TeamUp.</p>
       <p style="margin: 20px 0;">
-        <a href="${escapeHtml(exploreLink)}" style="background-color: #2563eb; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px; display: inline-block;">
+        <a href="${escapeHtml(exploreLink)}" style="background-color: #4f46e5; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px; display: inline-block;">
           Explore More Projects
         </a>
       </p>

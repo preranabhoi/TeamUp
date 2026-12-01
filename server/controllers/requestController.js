@@ -6,6 +6,10 @@ import {
   sendRequestRejectedEmail,
 } from "../services/emailService.js";
 import {
+  createNotification,
+  notifyProjectMembers,
+} from "../services/notificationService.js";
+import {
   createRequestSchema,
   updateRequestStatusSchema,
 } from "../validators/requestValidator.js";
@@ -75,8 +79,18 @@ export const createJoinRequest = async (req, res, next) => {
       status: "Pending",
     });
 
-    // Notify project creator (errors/missing SMTP are handled safely inside emailService)
-    await sendNewJoinRequestEmail({
+    // Persistent in-app + real-time notification for project creator
+    await createNotification({
+      recipientId: project.creator._id,
+      actorId: req.user._id,
+      projectId: project._id,
+      type: "NEW_JOIN_REQUEST",
+      title: "New join request",
+      message: `${req.user.name} applied to join "${project.title}".`,
+    });
+
+    // Email notification (non-blocking for DB persistence, returns explicit emailStatus)
+    const emailResult = await sendNewJoinRequestEmail({
       creatorEmail: project.creator.email,
       creatorName: project.creator.name,
       applicantName: req.user.name,
@@ -88,6 +102,7 @@ export const createJoinRequest = async (req, res, next) => {
       success: true,
       message: "Join request submitted successfully",
       request: joinRequest,
+      emailStatus: emailResult.status,
     });
   } catch (error) {
     next(error);
@@ -146,7 +161,7 @@ export const getProjectRequests = async (req, res, next) => {
     }
 
     const requests = await JoinRequest.find({ project: project._id })
-      .populate("applicant", "name email skills bio")
+      .populate("applicant", "name email skills bio githubUsername")
       .sort({ createdAt: -1 });
 
     res.status(200).json({
@@ -169,7 +184,7 @@ export const updateRequestStatus = async (req, res, next) => {
 
     const joinRequest = await JoinRequest.findById(req.params.requestId)
       .populate("project")
-      .populate("applicant", "name email skills bio");
+      .populate("applicant", "name email skills bio githubUsername");
 
     if (!joinRequest || !joinRequest.project) {
       return res.status(404).json({
@@ -195,6 +210,8 @@ export const updateRequestStatus = async (req, res, next) => {
       });
     }
 
+    let emailResult;
+
     if (status === "Accepted") {
       const acceptedCount = await JoinRequest.countDocuments({
         project: project._id,
@@ -219,7 +236,27 @@ export const updateRequestStatus = async (req, res, next) => {
         await project.save();
       }
 
-      await sendRequestAcceptedEmail({
+      // Notify accepted applicant + existing teammates
+      await Promise.all([
+        createNotification({
+          recipientId: joinRequest.applicant._id,
+          actorId: req.user._id,
+          projectId: project._id,
+          type: "APPLICATION_ACCEPTED",
+          title: "Application accepted!",
+          message: `You were accepted into "${project.title}". Open the workspace to collaborate.`,
+        }),
+        notifyProjectMembers({
+          project,
+          actorId: req.user._id,
+          excludeUserIds: [joinRequest.applicant._id],
+          type: "TEAM_MEMBER_ADDED",
+          title: "New teammate joined",
+          message: `${joinRequest.applicant.name} joined "${project.title}".`,
+        }),
+      ]);
+
+      emailResult = await sendRequestAcceptedEmail({
         applicantEmail: joinRequest.applicant.email,
         applicantName: joinRequest.applicant.name,
         projectTitle: project.title,
@@ -229,7 +266,16 @@ export const updateRequestStatus = async (req, res, next) => {
       joinRequest.status = "Rejected";
       await joinRequest.save();
 
-      await sendRequestRejectedEmail({
+      await createNotification({
+        recipientId: joinRequest.applicant._id,
+        actorId: req.user._id,
+        projectId: project._id,
+        type: "APPLICATION_REJECTED",
+        title: "Application status update",
+        message: `Your request to join "${project.title}" was not accepted.`,
+      });
+
+      emailResult = await sendRequestRejectedEmail({
         applicantEmail: joinRequest.applicant.email,
         applicantName: joinRequest.applicant.name,
         projectTitle: project.title,
@@ -241,6 +287,7 @@ export const updateRequestStatus = async (req, res, next) => {
       message: `Application ${status.toLowerCase()} successfully`,
       request: joinRequest,
       projectStatus: project.status,
+      emailStatus: emailResult.status,
     });
   } catch (error) {
     next(error);

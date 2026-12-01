@@ -1,3 +1,4 @@
+import http from "node:http";
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
@@ -7,11 +8,14 @@ import authRoutes from "./routes/authRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
 import requestRoutes from "./routes/requestRoutes.js";
 import githubRoutes from "./routes/githubRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import { initSocketServer } from "./sockets/index.js";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 
 dotenv.config();
 
 const app = express();
+const httpServer = http.createServer(app);
 
 // Security headers
 app.use(helmet());
@@ -54,17 +58,21 @@ app.use("/api/auth", authRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/requests", requestRoutes);
 app.use("/api/github", githubRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // 404 and centralized error handling
 app.use(notFound);
 app.use(errorHandler);
+
+// Attach Socket.IO to the same HTTP server
+initSocketServer(httpServer, allowedOrigins);
 
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
   await connectDB();
 
-  app.listen(PORT, () => {
+  httpServer.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 };

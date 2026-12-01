@@ -1,20 +1,30 @@
-import { createMailTransporter } from "../config/mail.js";
+import {
+  categorizeSmtpError,
+  createMailTransporter,
+  isSmtpConfigured,
+} from "../config/mail.js";
 
 /**
  * Send an email safely using Nodemailer.
- * If SMTP is not configured or sending fails, logs a warning/error
- * and returns without throwing so API database updates are never rolled back.
+ * Returns a structured status:
+ * - "SMTP Not Configured"
+ * - "Email Sent"
+ * - "Email Failed"
+ * Never throws so primary database operations are never rolled back.
  */
 const sendEmail = async ({ to, subject, html, text }) => {
-  const transporter = createMailTransporter();
-
-  if (!transporter) {
+  if (!isSmtpConfigured()) {
     console.warn(
-      `[Email Warning] SMTP is not configured. Skipping email to ${to} ("${subject}").`
+      `[SMTP Not Configured] Skipping email to ${to} ("${subject}").`
     );
-    return { sent: false, skipped: true };
+    return {
+      status: "SMTP Not Configured",
+      sent: false,
+      skipped: true,
+    };
   }
 
+  const transporter = createMailTransporter();
   const from =
     process.env.EMAIL_FROM || `TeamUp <${process.env.SMTP_USER}>`;
 
@@ -26,12 +36,22 @@ const sendEmail = async ({ to, subject, html, text }) => {
       text,
       html,
     });
-    return { sent: true, messageId: info.messageId };
+    console.log(`[Email Sent] To: ${to} | MessageId: ${info.messageId}`);
+    return {
+      status: "Email Sent",
+      sent: true,
+      messageId: info.messageId,
+    };
   } catch (error) {
+    const safeReason = categorizeSmtpError(error);
     console.error(
-      `[Email Error] Failed to send email to ${to} ("${subject}"): ${error.message}`
+      `[Email Failed] To: ${to} ("${subject}") | Reason: ${safeReason}`
     );
-    return { sent: false, error: error.message };
+    return {
+      status: "Email Failed",
+      sent: false,
+      error: safeReason,
+    };
   }
 };
 

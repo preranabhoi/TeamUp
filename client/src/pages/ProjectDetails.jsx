@@ -133,10 +133,13 @@ const ProjectDetails = () => {
       setMyApplication(res.request);
       setShowApplyModal(false);
       setApplyMessage("");
-      showToast(
-        "Application submitted! The project creator will be notified via email if email notifications are configured.",
-        "success"
-      );
+      const emailNote =
+        res.emailStatus === "Email Sent"
+          ? "Creator notified via email and in-app notification."
+          : res.emailStatus === "Email Failed"
+          ? "Creator notified in-app (email delivery failed)."
+          : "Creator notified in-app (SMTP not configured).";
+      showToast(`Application submitted! ${emailNote}`, "success");
     } catch (err) {
       const msg = getApiErrorMessage(err, "Failed to submit join request.");
       setApplyError(msg);

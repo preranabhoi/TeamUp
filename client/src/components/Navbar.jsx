@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Menu, LogOut, Users } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import NotificationBell from "./notifications/NotificationBell";
 
 const Navbar = ({ onToggleSidebar }) => {
   const { isAuthenticated, user, logout } = useAuth();
@@ -75,6 +76,7 @@ const Navbar = ({ onToggleSidebar }) => {
       <div className="navbar-actions">
         {isAuthenticated ? (
           <>
+            <NotificationBell />
             <Link to="/profile" className="user-pill">
               <span className="user-avatar-sm">{getInitials(user?.name)}</span>
               <span className="user-pill-name">{user?.name}</span>

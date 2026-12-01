@@ -1,11 +1,16 @@
 import Project from "../models/Project.js";
 import JoinRequest from "../models/JoinRequest.js";
 import GitHubInvitation from "../models/GitHubInvitation.js";
+import ChatMessage from "../models/ChatMessage.js";
+import ProjectFile from "../models/ProjectFile.js";
+import Notification from "../models/Notification.js";
 import {
   createProjectSchema,
   updateProjectSchema,
 } from "../validators/projectValidator.js";
 import { parseGithubRepoUrl } from "../utils/githubRepoParser.js";
+import { notifyProjectMembers } from "../services/notificationService.js";
+import { deleteStoredFile } from "../services/storageService.js";
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -194,6 +199,17 @@ export const updateProject = async (req, res, next) => {
     await project.save();
     await project.populate("creator", "name email skills bio");
 
+    // Notify accepted project members about project update
+    if (acceptedCount > 0) {
+      await notifyProjectMembers({
+        project,
+        actorId: req.user._id,
+        type: "PROJECT_UPDATED",
+        title: "Project details updated",
+        message: `${req.user.name} updated "${project.title}".`,
+      });
+    }
+
     res.status(200).json({
       success: true,
       message: "Project updated successfully",
@@ -239,10 +255,15 @@ export const deleteProject = async (req, res, next) => {
       });
     }
 
-    // Clean up dependent join requests and GitHub invitations before deleting project
+    const files = await ProjectFile.find({ project: project._id });
+    await Promise.all(files.map((f) => deleteStoredFile(f.storagePath)));
+
     await Promise.all([
       JoinRequest.deleteMany({ project: project._id }),
       GitHubInvitation.deleteMany({ project: project._id }),
+      ChatMessage.deleteMany({ project: project._id }),
+      ProjectFile.deleteMany({ project: project._id }),
+      Notification.deleteMany({ project: project._id }),
     ]);
     await project.deleteOne();
 
