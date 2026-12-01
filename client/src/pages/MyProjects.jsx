@@ -8,6 +8,7 @@ import {
   Users,
   AlertCircle,
   FolderKanban,
+  FolderOpen,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -66,8 +67,8 @@ const MyProjects = () => {
         <div>
           <h1 className="page-title">My Projects</h1>
           <p className="page-subtitle">
-            Manage the project ideas you have published and review incoming
-            requests.
+            Manage the project ideas you have published, open workspaces, and
+            review incoming requests.
           </p>
         </div>
 
@@ -169,6 +170,13 @@ const MyProjects = () => {
                 </span>
 
                 <div className="request-actions">
+                  <Link
+                    to={`/projects/${project._id}/workspace`}
+                    className="btn btn-primary btn-sm"
+                  >
+                    <FolderOpen size={15} />
+                    <span>Open Workspace</span>
+                  </Link>
                   <Link
                     to={`/projects/${project._id}/requests`}
                     className="btn btn-soft btn-sm"

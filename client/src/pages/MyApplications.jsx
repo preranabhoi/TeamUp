@@ -1,10 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Send, Calendar, User, AlertCircle, Compass } from "lucide-react";
+import {
+  Send,
+  Calendar,
+  User,
+  AlertCircle,
+  Compass,
+  FolderOpen,
+} from "lucide-react";
 import { requestService } from "../services/requestService";
 import { getApiErrorMessage } from "../services/api";
 import LoadingSpinner from "../components/LoadingSpinner";
 import EmptyState from "../components/EmptyState";
+
+const STATUS_LABELS = {
+  Pending: "Waiting for Approval",
+  Accepted: "Accepted",
+  Rejected: "Application Rejected",
+};
 
 const MyApplications = () => {
   const [requests, setRequests] = useState([]);
@@ -41,7 +54,8 @@ const MyApplications = () => {
         <div>
           <h1 className="page-title">My Applications</h1>
           <p className="page-subtitle">
-            Track the status of your collaboration requests across TeamUp.
+            Track the status of your collaboration requests and open project
+            workspaces once accepted.
           </p>
         </div>
 
@@ -78,6 +92,7 @@ const MyApplications = () => {
             const proj = req.project || {};
             const creator = proj.creator || {};
             const statusClass = `badge-${req.status.toLowerCase()}`;
+            const statusText = STATUS_LABELS[req.status] || req.status;
 
             return (
               <article key={req._id} className="request-card">
@@ -98,7 +113,7 @@ const MyApplications = () => {
                         </span>
                       )}
                       <span className={`badge ${statusClass}`}>
-                        {req.status}
+                        {statusText}
                       </span>
                     </div>
 
@@ -112,12 +127,23 @@ const MyApplications = () => {
                   </div>
 
                   {proj._id && (
-                    <Link
-                      to={`/projects/${proj._id}`}
-                      className="btn btn-secondary btn-sm"
-                    >
-                      View Project
-                    </Link>
+                    <div className="request-actions">
+                      {req.status === "Accepted" && (
+                        <Link
+                          to={`/projects/${proj._id}/workspace`}
+                          className="btn btn-primary btn-sm"
+                        >
+                          <FolderOpen size={15} />
+                          <span>Open Workspace</span>
+                        </Link>
+                      )}
+                      <Link
+                        to={`/projects/${proj._id}`}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        View Project
+                      </Link>
+                    </div>
                   )}
                 </div>
 

@@ -1,9 +1,35 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { FolderPlus, Plus, X, AlertCircle, ArrowLeft } from "lucide-react";
+import {
+  FolderPlus,
+  Plus,
+  X,
+  AlertCircle,
+  ArrowLeft,
+  Github,
+} from "lucide-react";
 import { PROJECT_CATEGORIES, projectService } from "../services/projectService";
 import { getApiErrorMessage } from "../services/api";
 import { useToast } from "../context/ToastContext";
+
+const validateGithubRepoUrl = (value) => {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "github.com" && host !== "www.github.com") {
+      return "Repository URL must belong to github.com";
+    }
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    if (parts.length < 2) {
+      return "URL must include owner and repo (e.g. https://github.com/owner/repo)";
+    }
+    return "";
+  } catch {
+    return "Please enter a valid URL (e.g. https://github.com/owner/repo)";
+  }
+};
 
 const CreateProject = () => {
   const navigate = useNavigate();
@@ -14,6 +40,7 @@ const CreateProject = () => {
     description: "",
     category: "Technology",
     teamSize: 3,
+    githubRepoUrl: "",
   });
   const [skillInput, setSkillInput] = useState("");
   const [requiredSkills, setRequiredSkills] = useState([]);
@@ -61,6 +88,10 @@ const CreateProject = () => {
     if (!Number.isInteger(size) || size < 2 || size > 50) {
       errors.teamSize = "Team size must be a whole number between 2 and 50";
     }
+    const repoErr = validateGithubRepoUrl(formData.githubRepoUrl);
+    if (repoErr) {
+      errors.githubRepoUrl = repoErr;
+    }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -71,7 +102,6 @@ const CreateProject = () => {
 
     if (!validate()) return;
 
-    // Include any skill typed into the box even if user didn't click Add
     const finalSkills = [...requiredSkills];
     if (skillInput.trim()) {
       skillInput
@@ -95,6 +125,7 @@ const CreateProject = () => {
         category: formData.category,
         requiredSkills: finalSkills,
         teamSize: Number(formData.teamSize),
+        githubRepoUrl: formData.githubRepoUrl.trim(),
       });
 
       showToast("Project published successfully!", "success");
@@ -223,6 +254,35 @@ const CreateProject = () => {
                 <p className="form-error">{fieldErrors.teamSize}</p>
               )}
             </div>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="proj-github-url" className="form-label">
+              <span className="meta-item">
+                <Github size={15} /> GitHub Repository URL (Optional)
+              </span>
+            </label>
+            <input
+              id="proj-github-url"
+              type="url"
+              className="form-input"
+              placeholder="https://github.com/username/repository"
+              value={formData.githubRepoUrl}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  githubRepoUrl: e.target.value,
+                }))
+              }
+            />
+            {fieldErrors.githubRepoUrl ? (
+              <p className="form-error">{fieldErrors.githubRepoUrl}</p>
+            ) : (
+              <p className="form-hint">
+                Shared only inside the private Project Workspace with accepted
+                team members.
+              </p>
+            )}
           </div>
 
           <div className="form-group">

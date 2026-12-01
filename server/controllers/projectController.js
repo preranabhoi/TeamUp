@@ -1,9 +1,11 @@
 import Project from "../models/Project.js";
 import JoinRequest from "../models/JoinRequest.js";
+import GitHubInvitation from "../models/GitHubInvitation.js";
 import {
   createProjectSchema,
   updateProjectSchema,
 } from "../validators/projectValidator.js";
+import { parseGithubRepoUrl } from "../utils/githubRepoParser.js";
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -15,11 +17,17 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const createProject = async (req, res, next) => {
   try {
     const validatedData = createProjectSchema.parse(req.body);
+    const repoMeta = parseGithubRepoUrl(validatedData.githubRepoUrl);
 
     const project = await Project.create({
-      ...validatedData,
+      title: validatedData.title,
+      description: validatedData.description,
+      category: validatedData.category,
+      requiredSkills: validatedData.requiredSkills,
+      teamSize: validatedData.teamSize,
       creator: req.user._id,
       status: "Open",
+      ...repoMeta,
     });
 
     await project.populate("creator", "name email skills bio");
@@ -36,6 +44,7 @@ export const createProject = async (req, res, next) => {
 
 /**
  * @desc    Explore all projects with search, filtering, and pagination
+ *          Note: Private workspace repository URLs are omitted from public listings.
  * @route   GET /api/projects
  * @access  Public
  */
@@ -64,6 +73,7 @@ export const getProjects = async (req, res, next) => {
 
     const [projects, total] = await Promise.all([
       Project.find(filter)
+        .select("-githubRepoUrl -githubRepoOwner -githubRepoName")
         .populate("creator", "name email skills bio")
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -87,16 +97,15 @@ export const getProjects = async (req, res, next) => {
 };
 
 /**
- * @desc    Get single project details with creator info and capacity count
+ * @desc    Get single public project details (repository URLs are restricted to workspace API)
  * @route   GET /api/projects/:id
  * @access  Public
  */
 export const getProjectById = async (req, res, next) => {
   try {
-    const project = await Project.findById(req.params.id).populate(
-      "creator",
-      "name email skills bio"
-    );
+    const project = await Project.findById(req.params.id)
+      .select("-githubRepoUrl -githubRepoOwner -githubRepoName")
+      .populate("creator", "name email skills bio");
 
     if (!project) {
       return res.status(404).json({
@@ -172,7 +181,16 @@ export const updateProject = async (req, res, next) => {
       });
     }
 
-    Object.assign(project, validatedData);
+    const { githubRepoUrl, ...otherUpdates } = validatedData;
+    Object.assign(project, otherUpdates);
+
+    if (githubRepoUrl !== undefined) {
+      const repoMeta = parseGithubRepoUrl(githubRepoUrl);
+      project.githubRepoUrl = repoMeta.githubRepoUrl;
+      project.githubRepoOwner = repoMeta.githubRepoOwner;
+      project.githubRepoName = repoMeta.githubRepoName;
+    }
+
     await project.save();
     await project.populate("creator", "name email skills bio");
 
@@ -221,8 +239,11 @@ export const deleteProject = async (req, res, next) => {
       });
     }
 
-    // Remove dependent Pending/Rejected join requests before deleting project
-    await JoinRequest.deleteMany({ project: project._id });
+    // Clean up dependent join requests and GitHub invitations before deleting project
+    await Promise.all([
+      JoinRequest.deleteMany({ project: project._id }),
+      GitHubInvitation.deleteMany({ project: project._id }),
+    ]);
     await project.deleteOne();
 
     res.status(200).json({

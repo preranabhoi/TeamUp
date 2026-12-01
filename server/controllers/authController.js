@@ -1,16 +1,23 @@
 import User from "../models/User.js";
 import generateToken from "../utils/generateToken.js";
-import { loginSchema, registerSchema } from "../validators/authValidator.js";
+import {
+  loginSchema,
+  registerSchema,
+  updateProfileSchema,
+} from "../validators/authValidator.js";
 
 /**
- * Format user data safely without exposing password.
+ * Format user data safely without exposing password or encrypted GitHub tokens.
  */
-const formatUserResponse = (user) => ({
+export const formatUserResponse = (user) => ({
   _id: user._id,
   name: user.name,
   email: user.email,
   skills: user.skills,
   bio: user.bio,
+  githubUsername: user.githubUsername || "",
+  githubConnected: Boolean(user.githubConnected),
+  githubConnectedAt: user.githubConnectedAt || null,
   createdAt: user.createdAt,
 });
 
@@ -94,7 +101,43 @@ export const getMe = async (req, res, next) => {
   try {
     res.status(200).json({
       success: true,
-      user: req.user,
+      user: formatUserResponse(req.user),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Update current user's profile (including GitHub username)
+ * @route   PUT /api/auth/profile
+ * @access  Private
+ */
+export const updateProfile = async (req, res, next) => {
+  try {
+    const validatedData = updateProfileSchema.parse(req.body);
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    if (validatedData.name !== undefined) user.name = validatedData.name;
+    if (validatedData.skills !== undefined) user.skills = validatedData.skills;
+    if (validatedData.bio !== undefined) user.bio = validatedData.bio;
+    if (validatedData.githubUsername !== undefined) {
+      user.githubUsername = validatedData.githubUsername;
+    }
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      user: formatUserResponse(user),
     });
   } catch (error) {
     next(error);

@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { UserPlus, AlertCircle, Plus, X, Users } from "lucide-react";
+import { UserPlus, AlertCircle, Plus, X, Users, Github } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getApiErrorMessage } from "../services/api";
+
+const GITHUB_USERNAME_REGEX =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
 const Register = () => {
   const { register } = useAuth();
@@ -15,6 +18,7 @@ const Register = () => {
     email: "",
     password: "",
     confirmPassword: "",
+    githubUsername: "",
     bio: "",
   });
   const [skillInput, setSkillInput] = useState("");
@@ -64,6 +68,11 @@ const Register = () => {
     if (formData.password !== formData.confirmPassword) {
       errors.confirmPassword = "Passwords do not match";
     }
+    const gh = formData.githubUsername.trim();
+    if (gh && !GITHUB_USERNAME_REGEX.test(gh)) {
+      errors.githubUsername =
+        "GitHub username must be 1–39 letters, numbers, or single hyphens (without @)";
+    }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -98,6 +107,7 @@ const Register = () => {
         password: formData.password,
         skills: finalSkills,
         bio: formData.bio.trim(),
+        githubUsername: formData.githubUsername.trim(),
       });
       showToast("Account created! Welcome to TeamUp.", "success");
       navigate("/dashboard", { replace: true });
@@ -110,7 +120,7 @@ const Register = () => {
 
   return (
     <div className="auth-page">
-      <div className="auth-card" style={{ maxWidth: "500px" }}>
+      <div className="auth-card" style={{ maxWidth: "520px" }}>
         <div className="auth-header">
           <div className="brand-badge" style={{ margin: "0 auto" }}>
             <Users size={18} />
@@ -210,6 +220,34 @@ const Register = () => {
                 <p className="form-error">{fieldErrors.confirmPassword}</p>
               )}
             </div>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="reg-github" className="form-label">
+              <span className="meta-item">
+                <Github size={15} /> GitHub Username (Optional)
+              </span>
+            </label>
+            <input
+              id="reg-github"
+              type="text"
+              className="form-input"
+              placeholder="e.g. octocat (without @)"
+              value={formData.githubUsername}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  githubUsername: e.target.value,
+                }))
+              }
+            />
+            {fieldErrors.githubUsername ? (
+              <p className="form-error">{fieldErrors.githubUsername}</p>
+            ) : (
+              <p className="form-hint">
+                Used by project creators to invite you to GitHub repositories.
+              </p>
+            )}
           </div>
 
           <div className="form-group">

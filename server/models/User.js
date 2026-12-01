@@ -32,12 +32,31 @@ const userSchema = new mongoose.Schema(
       default: "",
       maxlength: [500, "Bio cannot exceed 500 characters"],
     },
+    githubUsername: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    githubConnected: {
+      type: Boolean,
+      default: false,
+    },
+    githubConnectedAt: {
+      type: Date,
+      default: null,
+    },
+    githubAccessTokenEncrypted: {
+      type: String,
+      default: "",
+      select: false, // Never return encrypted GitHub tokens in queries
+    },
   },
   {
     timestamps: true,
     toJSON: {
       transform(_doc, ret) {
         delete ret.password;
+        delete ret.githubAccessTokenEncrypted;
         delete ret.__v;
         return ret;
       },

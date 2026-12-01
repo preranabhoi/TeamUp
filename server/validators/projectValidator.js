@@ -1,5 +1,21 @@
 import { z } from "zod";
 import { PROJECT_CATEGORIES, PROJECT_STATUSES } from "../models/Project.js";
+import { parseGithubRepoUrl } from "../utils/githubRepoParser.js";
+
+const githubRepoUrlField = z
+  .string({ error: "GitHub repository URL must be a string" })
+  .trim()
+  .superRefine((val, ctx) => {
+    if (!val) return;
+    try {
+      parseGithubRepoUrl(val);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message: error.message,
+      });
+    }
+  });
 
 export const createProjectSchema = z.object({
   title: z
@@ -24,6 +40,7 @@ export const createProjectSchema = z.object({
     .int("Team size must be a whole number")
     .min(2, "Team size must be at least 2")
     .max(50, "Team size cannot exceed 50"),
+  githubRepoUrl: githubRepoUrlField.optional().default(""),
 });
 
 export const updateProjectSchema = z
@@ -59,6 +76,7 @@ export const updateProjectSchema = z
         error: `Status must be one of: ${PROJECT_STATUSES.join(", ")}`,
       })
       .optional(),
+    githubRepoUrl: githubRepoUrlField.optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Please provide at least one field to update",

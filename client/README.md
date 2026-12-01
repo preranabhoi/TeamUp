@@ -30,7 +30,7 @@ Create a `.env` file in `client/` (see `.env.example`):
 VITE_API_URL=http://localhost:5000/api
 ```
 
-Make sure the backend `server/.env` has `CLIENT_URL=http://localhost:5173` so CORS permits requests from the Vite dev server.
+Make sure the backend `server/.env` has `CLIENT_URL=http://localhost:5173` so CORS permits requests from the Vite dev server. Never place GitHub App secrets or JWT secrets in frontend environment variables.
 
 ### 3. Run in Development
 Start the backend first (`cd server && npm run dev`), then start the frontend:
@@ -53,12 +53,13 @@ npm run preview
 ## Implemented Pages
 
 - **Landing (`/`)** — Hero, How It Works, Features, and quick links to Explore/Register
-- **Login (`/login`) & Register (`/register`)** — JWT auth with client-side validation & skill chips
+- **Login (`/login`) & Register (`/register`)** — JWT auth with validation, skill chips, and optional GitHub username
 - **Dashboard (`/dashboard`)** — Live user project/application statistics and recent projects
 - **Explore Projects (`/explore`)** — Debounced search (title & skills), category pills, status filter, pagination
-- **Create Project (`/projects/create`)** — Validated form with multi-skill tags
-- **Project Details (`/projects/:id`)** — Full overview, team capacity, Request to Join modal, creator Edit/Delete actions
-- **My Projects (`/my-projects`)** — Manage projects created by the logged-in user
+- **Create Project (`/projects/create`)** — Validated form with multi-skill tags and optional GitHub repository URL
+- **Project Details (`/projects/:id`)** — Full overview, team capacity, status-aware actions (`Open Workspace` for creator/accepted members, `Application Pending`, `Application Rejected`, `Request to Join`), and creator Edit/Delete
+- **Project Workspace (`/projects/:projectId/workspace`)** — Private collaboration dashboard (restricted to creator + accepted members) with Overview, Team Members, GitHub Repository access, creator GitHub invitation management, status refresh, and manual invitation fallback
+- **My Projects (`/my-projects`)** — Manage projects created by the logged-in user and open workspaces
 - **Manage Requests (`/projects/:projectId/requests`)** — Creator review queue with Accept/Reject confirmation & auto-close capacity sync
-- **My Applications (`/my-applications`)** — Track submitted join requests (`Pending`, `Accepted`, `Rejected`)
-- **Profile (`/profile`)** — View account info, skills, bio, and sign out
+- **My Applications (`/my-applications`)** — Track submitted join requests (`Waiting for Approval`, `Accepted` + `Open Workspace`, `Application Rejected`)
+- **Profile (`/profile`)** — Edit profile/GitHub username, connect/disconnect GitHub App account, and sign out

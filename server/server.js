@@ -6,6 +6,7 @@ import connectDB from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
 import requestRoutes from "./routes/requestRoutes.js";
+import githubRoutes from "./routes/githubRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 
 dotenv.config();
@@ -52,6 +53,7 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/requests", requestRoutes);
+app.use("/api/github", githubRoutes);
 
 // 404 and centralized error handling
 app.use(notFound);

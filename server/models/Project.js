@@ -53,6 +53,21 @@ const projectSchema = new mongoose.Schema(
       enum: PROJECT_STATUSES,
       default: "Open",
     },
+    githubRepoUrl: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    githubRepoOwner: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    githubRepoName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
   },
   {
     timestamps: true,

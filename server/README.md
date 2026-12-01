@@ -1,6 +1,6 @@
 # TeamUp – Find Your Project Teammates (Backend API)
 
-A clean, modular MERN stack backend for **TeamUp**, a student collaboration platform where students can register, publish project ideas, explore and search projects by title or required skills, filter by category, submit join requests, manage applications, and receive email notifications.
+A clean, modular MERN stack backend for **TeamUp**, a student collaboration platform featuring JWT authentication, project discovery, join-request management, email notifications, **authorized Project Workspaces**, and **GitHub App repository collaboration**.
 
 ---
 
@@ -12,6 +12,7 @@ A clean, modular MERN stack backend for **TeamUp**, a student collaboration plat
 - **Authentication:** JSON Web Tokens (`jsonwebtoken`) + `bcryptjs` password hashing
 - **Validation:** Zod (`zod`)
 - **Email:** Nodemailer (`nodemailer`) via SMTP
+- **GitHub Integration:** GitHub App OAuth + GitHub REST API (`AES-256-GCM` encrypted tokens at rest via `node:crypto`)
 - **Security & Middleware:** `helmet`, `cors`, `express-rate-limit`, `dotenv`
 
 ---
@@ -21,40 +22,50 @@ A clean, modular MERN stack backend for **TeamUp**, a student collaboration plat
 ```text
 server/
   config/
-    db.js                  # MongoDB connection setup
-    mail.js                # Nodemailer SMTP transporter configuration
+    db.js                     # MongoDB connection setup
+    mail.js                   # Nodemailer SMTP transporter configuration
   controllers/
-    authController.js      # Register, login, and current-user profile
-    projectController.js   # Project CRUD, search, filter, and pagination
-    requestController.js   # Join requests, review, capacity & auto-close logic
+    authController.js         # Register, login, profile (/me, /profile)
+    githubController.js       # GitHub App OAuth connect, callback, status, disconnect
+    projectController.js      # Project CRUD, search, filter, pagination (omits private repo URLs)
+    requestController.js      # Join requests, review, capacity & auto-close logic
+    workspaceController.js    # Authorized workspace, GitHub invite, refresh & manual fallback
   middleware/
-    authMiddleware.js      # JWT Bearer token verification
-    errorMiddleware.js     # 404 handler and centralized error handler
+    authMiddleware.js         # JWT Bearer token verification
+    errorMiddleware.js        # 404 handler and centralized error handler
+    workspaceAuthMiddleware.js# Restricts workspace access to creator + accepted members
   models/
-    User.js                # Student account schema + bcrypt password hashing
-    Project.js             # Project schema + categories and status enum
-    JoinRequest.js         # Join request schema + unique (project, applicant) index
+    User.js                   # Student profile + GitHub username + encrypted GitHub token
+    Project.js                # Project schema + optional GitHub repo metadata
+    JoinRequest.js            # Join request schema + unique (project, applicant) index
+    GitHubInvitation.js       # Tracks GitHub collaborator invitation status per project+member
   routes/
-    authRoutes.js          # /api/auth routes + rate limiting
-    projectRoutes.js       # /api/projects routes
-    requestRoutes.js       # /api/requests routes
+    authRoutes.js             # /api/auth routes + rate limiting
+    githubRoutes.js           # /api/github OAuth & status routes
+    projectRoutes.js          # /api/projects + workspace & GitHub invite routes
+    requestRoutes.js          # /api/requests routes
   services/
-    emailService.js        # HTML email templates & notification triggers
+    emailService.js           # HTML email templates & notification triggers
+    githubService.js          # GitHub App OAuth & REST API client
   utils/
-    generateToken.js       # JWT creation helper (1d expiration)
-    sendEmail.js           # Safe email sender (logs warning if SMTP missing)
+    crypto.js                 # AES-256-GCM encryption/decryption for GitHub tokens
+    generateToken.js          # JWT creation helper (1d expiration)
+    githubRepoParser.js       # Validates github.com URLs and extracts owner/repo
+    githubState.js            # Signed single-use CSRF state for GitHub OAuth
+    sendEmail.js              # Safe email sender (logs warning if SMTP missing)
   validators/
-    authValidator.js       # Zod schemas for register & login
-    projectValidator.js    # Zod schemas for create & update project
-    requestValidator.js    # Zod schemas for join request & status updates
+    authValidator.js          # Zod schemas for register, login & profile update
+    githubValidator.js        # Zod schemas for GitHub collaborator invites & status refresh
+    projectValidator.js       # Zod schemas for create & update project
+    requestValidator.js       # Zod schemas for join request & status updates
   scripts/
-    seed.js                # Seeds sample users, 6 projects, and join requests
-  .env.example             # Environment variable template
+    seed.js                   # Seeds sample users, 6 projects, and join requests
+  .env.example                # Environment variable template
   .gitignore
   package.json
-  postman_collection.json  # Importable Postman collection
+  postman_collection.json     # Importable Postman collection
   README.md
-  server.js                # Express app entry point
+  server.js                   # Express app entry point
 ```
 
 ---
@@ -63,8 +74,9 @@ server/
 
 ### 1. Prerequisites
 - Node.js v18+ (tested on Node v24)
-- A MongoDB Atlas cluster URI (or local MongoDB instance)
-- Optional: SMTP credentials (e.g., Mailtrap, Gmail App Password, or Ethereal) for email notifications
+- MongoDB Atlas URI (or local MongoDB instance)
+- Optional: SMTP credentials for email notifications
+- Optional: GitHub App credentials for automatic GitHub collaborator invitations
 
 ### 2. Install Dependencies
 ```bash
@@ -87,257 +99,78 @@ SMTP_USER=your_smtp_username
 SMTP_PASS=your_smtp_password
 EMAIL_FROM=TeamUp <no-reply@teamup.local>
 APP_URL=http://localhost:5173
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GITHUB_CALLBACK_URL=http://localhost:5000/api/github/callback
+GITHUB_TOKEN_ENCRYPTION_KEY=
 ```
 
-> **Note on Email:** If `SMTP_HOST`, `SMTP_USER`, or `SMTP_PASS` are omitted, the backend logs a development warning and skips sending emails without failing any API requests.
+> **Note:** If SMTP or GitHub App variables are left blank, TeamUp continues to work normally and automatically switches GitHub invitations to the **Manual Action Required** fallback workflow.
 
-### 4. Seed Sample Data (Optional)
-Populate the database with 4 sample students, 6 projects across all categories, and sample join requests:
+### 4. GitHub App Setup Instructions (Optional Automatic Invites)
+1. Go to **GitHub → Settings → Developer settings → GitHub Apps → New GitHub App**.
+2. Set **Callback URL** to `http://localhost:5000/api/github/callback` (matching `GITHUB_CALLBACK_URL`).
+3. Enable **Request user authorization (OAuth) during installation** if desired.
+4. Under **Repository permissions**, grant:
+   - **Administration:** `Read and write` *(required to invite collaborators via `PUT /repos/{owner}/{repo}/collaborators/{username}`)*
+   - **Metadata:** `Read-only`
+5. Generate a **Client Secret**, copy the **Client ID** and **Client Secret** into `server/.env`.
+6. Generate a 32-byte hex key for `GITHUB_TOKEN_ENCRYPTION_KEY`, e.g.:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
 
+### 5. Seed & Start the Backend
 ```bash
-npm run seed
+npm run seed   # Optional: seeds 4 students, 6 projects, and 2 join requests
+npm run dev    # Auto-reload with node --watch server.js
+npm start      # Standard production start
 ```
 
-Sample accounts created by the seed script (all share password `Password123!`):
-- `aarav@teamup.dev`
-- `maya@teamup.dev`
-- `rohan@teamup.dev`
-- `priya@teamup.dev`
-
-### 5. Start the Backend
-Development mode (auto-reload with `node --watch`):
-```bash
-npm run dev
-```
-
-Production mode:
-```bash
-npm start
-```
-
-Verify the server is running:
-`GET http://localhost:5000/api/health`
+Sample seeded accounts (all share password `Password123!`):
+- `aarav@teamup.dev` (`@aarav-sharma`)
+- `maya@teamup.dev` (`@maya-patel`)
+- `rohan@teamup.dev` (`@rohan-verma`)
+- `priya@teamup.dev` (`@priya-nair`)
 
 ---
 
 ## Database Structure
 
-### 1. `User`
-- `name` (String, required)
-- `email` (String, required, unique, lowercase)
-- `password` (String, required, hashed with bcryptjs, `select: false`)
-- `skills` (Array of Strings)
-- `bio` (String, optional)
-- `createdAt`, `updatedAt` (Timestamps)
-
-### 2. `Project`
-- `title` (String, required)
-- `description` (String, required)
-- `category` (Enum: `Technology`, `Business`, `Design`, `Research`, `Social Impact`, `Other`)
-- `requiredSkills` (Array of Strings)
-- `creator` (ObjectId ref `User`, required)
-- `teamSize` (Number, required, min `2` — includes the creator)
-- `status` (Enum: `Open`, `Closed`, default `Open`)
-- `createdAt`, `updatedAt` (Timestamps)
-
-### 3. `JoinRequest`
-- `project` (ObjectId ref `Project`, required)
-- `applicant` (ObjectId ref `User`, required)
-- `message` (String, required)
-- `status` (Enum: `Pending`, `Accepted`, `Rejected`, default `Pending`)
-- `createdAt`, `updatedAt` (Timestamps)
-- **Compound Unique Index:** `{ project: 1, applicant: 1 }` prevents duplicate applications to the same project.
-
----
-
-## Authentication Instructions
-
-Protected endpoints require a JWT passed in the `Authorization` header:
-
-```text
-Authorization: Bearer <your_jwt_token>
-```
-
-Tokens are issued upon `POST /api/auth/register` and `POST /api/auth/login` with a `1d` (1 day) expiration. The backend always derives the acting user from the verified JWT—never from a user ID sent in the request body.
+- **User**: `name`, `email`, `password` (`select: false`), `skills`, `bio`, `githubUsername`, `githubConnected`, `githubConnectedAt`, `githubAccessTokenEncrypted` (`select: false`), timestamps.
+- **Project**: `title`, `description`, `category`, `requiredSkills`, `creator`, `teamSize`, `status` (`Open` | `Closed`), `githubRepoUrl`, `githubRepoOwner`, `githubRepoName`, timestamps.
+- **JoinRequest**: `project`, `applicant`, `message`, `status` (`Pending` | `Accepted` | `Rejected`), compound unique index `(project, applicant)`, timestamps.
+- **GitHubInvitation**: `project`, `member`, `invitedBy`, `githubUsername`, `invitationId`, `invitationStatus` (`Not Invited` | `Invitation Pending` | `Already Collaborator` | `Invitation Accepted` | `Invitation Failed` | `Manual Action Required`), `lastError`, `invitedAt`, compound unique index `(project, member)`, timestamps.
 
 ---
 
 ## API Endpoint Documentation
 
-### Health Check
+### Health & Auth
+- `GET /api/health` — Public health check
+- `POST /api/auth/register` — Register student (accepts optional `githubUsername`)
+- `POST /api/auth/login` — Log in & receive 1-day JWT
+- `GET /api/auth/me` *(Protected)* — Current user profile
+- `PUT /api/auth/profile` *(Protected)* — Update `name`, `skills`, `bio`, and `githubUsername`
 
-#### `GET /api/health`
-Response (`200`):
-```json
-{
-  "success": true,
-  "message": "TeamUp backend API is running",
-  "timestamp": "2026-12-01T12:00:00.000Z"
-}
-```
+### Projects & Workspaces
+- `GET /api/projects` *(Public)* — Search (`title`, `requiredSkills`), filter (`category`, `status`), paginate (`page`, `limit`). **Omits** `githubRepoUrl`, `githubRepoOwner`, and `githubRepoName`.
+- `GET /api/projects/:id` *(Public)* — Public project details. **Omits** private workspace repository fields.
+- `POST /api/projects` *(Protected)* — Create project (supports optional `githubRepoUrl` on `github.com`).
+- `PUT /api/projects/:id` *(Protected — Creator only)* — Update project details including `githubRepoUrl`.
+- `DELETE /api/projects/:id` *(Protected — Creator only)* — Delete project (blocked if accepted members exist).
+- `GET /api/projects/:projectId/workspace` *(Protected — Creator or Accepted Member only)* — Returns workspace project details, creator, teamMembers, `githubRepoUrl`, `currentUserRole` (`creator` | `member`), GitHub connection status, and member invitation status.
 
----
+### GitHub OAuth & Collaboration
+- `GET /api/github/connect` *(Protected)* — Generates signed CSRF state and returns `{ authorizeUrl }` for GitHub App user authorization.
+- `GET /api/github/callback` — Verifies CSRF state, exchanges code for token, stores AES-256-GCM encrypted token, and redirects back to frontend.
+- `GET /api/github/status` *(Protected)* — Returns `{ configured, githubConnected, githubUsername, githubConnectedAt }`.
+- `DELETE /api/github/disconnect` *(Protected)* — Clears stored GitHub connection and encrypted token.
+- `POST /api/projects/:projectId/github/invite` *(Protected — Creator only)* — Invites an `Accepted` TeamUp member to the project's GitHub repository (`PUT /repos/{owner}/{repo}/collaborators/{username}` with `push` access) or records `Manual Action Required` when GitHub App is not configured.
+- `POST /api/projects/:projectId/github/refresh` *(Protected — Creator or Accepted Member)* — Refreshes collaborator acceptance status from GitHub REST API.
 
-### Authentication (`/api/auth`)
-
-#### `POST /api/auth/register` *(Rate limited)*
-Request body:
-```json
-{
-  "name": "Aarav Sharma",
-  "email": "aarav@example.com",
-  "password": "Password123!",
-  "skills": ["React", "Node.js"],
-  "bio": "Full-stack student developer"
-}
-```
-Response (`201`):
-```json
-{
-  "success": true,
-  "message": "User registered successfully",
-  "token": "<jwt_token>",
-  "user": {
-    "_id": "674c...",
-    "name": "Aarav Sharma",
-    "email": "aarav@example.com",
-    "skills": ["React", "Node.js"],
-    "bio": "Full-stack student developer",
-    "createdAt": "2026-12-01T12:00:00.000Z"
-  }
-}
-```
-
-#### `POST /api/auth/login` *(Rate limited)*
-Request body:
-```json
-{
-  "email": "aarav@example.com",
-  "password": "Password123!"
-}
-```
-Response (`200`): Returns `{ success, message, token, user }`.
-
-#### `GET /api/auth/me` *(Protected)*
-Response (`200`):
-```json
-{
-  "success": true,
-  "user": {
-    "_id": "674c...",
-    "name": "Aarav Sharma",
-    "email": "aarav@example.com",
-    "skills": ["React", "Node.js"],
-    "bio": "Full-stack student developer"
-  }
-}
-```
-
----
-
-### Projects (`/api/projects`)
-
-#### `POST /api/projects` *(Protected)*
-Request body:
-```json
-{
-  "title": "CampusRide",
-  "description": "Student carpooling app for daily university commutes.",
-  "category": "Technology",
-  "requiredSkills": ["React", "Node.js", "MongoDB"],
-  "teamSize": 3
-}
-```
-Response (`201`): Returns `{ success, message, project }`.
-
-#### `GET /api/projects` *(Public)*
-Query parameters:
-- `search` — Matches project `title` or `requiredSkills` (case-insensitive)
-- `category` — Exact category filter (`Technology`, `Business`, `Design`, `Research`, `Social Impact`, `Other`)
-- `status` — `Open` or `Closed`
-- `page` — Page number (default `1`)
-- `limit` — Results per page (default `10`, max `50`)
-
-Example: `GET /api/projects?search=react&category=Technology&page=1&limit=10`
-
-Response (`200`):
-```json
-{
-  "success": true,
-  "projects": [ ... ],
-  "pagination": {
-    "total": 1,
-    "page": 1,
-    "limit": 10,
-    "totalPages": 1
-  }
-}
-```
-
-#### `GET /api/projects/:id` *(Public)*
-Response (`200`): Returns project details including `creator` (without password), `currentTeamSize`, and `availableSpots`.
-
-#### `PUT /api/projects/:id` *(Protected — Creator only)*
-Request body (any updatable fields):
-```json
-{
-  "title": "CampusRide v2",
-  "teamSize": 4
-}
-```
-Response (`200`): Returns `{ success, message, project }`.
-
-#### `DELETE /api/projects/:id` *(Protected — Creator only)*
-- Blocked with `400` if the project already has `Accepted` team members.
-- Removes pending/rejected applications before deleting the project.
-
----
-
-### Join Requests (`/api/requests`) — *All Protected*
-
-#### `POST /api/requests`
-Submit an application to an `Open` project. Sends Email 1 to the creator if SMTP is configured.
-Request body:
-```json
-{
-  "projectId": "674c...",
-  "message": "I have experience with React and would love to help build the UI."
-}
-```
-Response (`201`): Returns `{ success, message, request }`.
-
-#### `GET /api/requests/mine`
-Returns all join requests submitted by the authenticated student, including populated `project` and `project.creator`.
-
-#### `GET /api/requests/project/:projectId` *(Creator only)*
-Returns all applications for the project with applicant `name`, `email`, `skills`, `bio`, `message`, and `status`.
-
-#### `PATCH /api/requests/:requestId/status` *(Creator only)*
-Accept or reject a `Pending` request.
-- Counts `1 (creator) + accepted requests` against `project.teamSize`.
-- Rejects acceptance with `400` if the project is already at capacity.
-- Automatically sets project `status` to `"Closed"` when the team reaches `teamSize`.
-- Sends Email 2 (Accepted) or Email 3 (Rejected) to the applicant.
-
-Request body:
-```json
-{
-  "status": "Accepted"
-}
-```
-Response (`200`):
-```json
-{
-  "success": true,
-  "message": "Application accepted successfully",
-  "request": { ... },
-  "projectStatus": "Open"
-}
-```
-
----
-
-## Testing Guide
-
-1. **Postman:** Import `postman_collection.json` into Postman. Run **Register Student** or **Login Student**, copy the returned `token` into the collection `token` variable, and execute the requests in order.
-2. **Automated End-to-End Verification:** Start the server (`npm run dev`) with MongoDB running, then run the full API workflow checks (registration, login, search/filters, duplicate prevention, authorization checks, capacity auto-close, and email hooks).
+### Join Requests (`/api/requests` — *All Protected*)
+- `POST /api/requests` — Apply to an `Open` project (+ Email 1)
+- `GET /api/requests/mine` — View logged-in student's applications
+- `GET /api/requests/project/:projectId` *(Creator only)* — View project applicants
+- `PATCH /api/requests/:requestId/status` *(Creator only)* — Accept/Reject request, enforce team capacity, auto-close when full (+ Email 2/3)

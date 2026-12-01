@@ -16,6 +16,7 @@ import CreateProject from "./pages/CreateProject";
 import MyProjects from "./pages/MyProjects";
 import ManageRequests from "./pages/ManageRequests";
 import MyApplications from "./pages/MyApplications";
+import ProjectWorkspace from "./pages/ProjectWorkspace";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
 
@@ -130,6 +131,16 @@ const AppRoutes = () => {
           <ProtectedRoute>
             <AppLayout>
               <ManageRequests />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/projects/:projectId/workspace"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <ProjectWorkspace />
             </AppLayout>
           </ProtectedRoute>
         }

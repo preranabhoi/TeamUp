@@ -4,6 +4,7 @@ import connectDB from "../config/db.js";
 import User from "../models/User.js";
 import Project from "../models/Project.js";
 import JoinRequest from "../models/JoinRequest.js";
+import GitHubInvitation from "../models/GitHubInvitation.js";
 
 dotenv.config();
 
@@ -13,6 +14,7 @@ const seedDatabase = async () => {
 
     console.log("Clearing existing data...");
     await Promise.all([
+      GitHubInvitation.deleteMany({}),
       JoinRequest.deleteMany({}),
       Project.deleteMany({}),
       User.deleteMany({}),
@@ -27,6 +29,7 @@ const seedDatabase = async () => {
         password: "Password123!",
         skills: ["React", "Node.js", "MongoDB", "Express"],
         bio: "CS junior interested in building full-stack student developer tools.",
+        githubUsername: "aarav-sharma",
       },
       {
         name: "Maya Patel",
@@ -34,6 +37,7 @@ const seedDatabase = async () => {
         password: "Password123!",
         skills: ["Figma", "UI/UX", "Tailwind CSS", "User Research"],
         bio: "Design student passionate about accessible web interfaces.",
+        githubUsername: "maya-patel",
       },
       {
         name: "Rohan Verma",
@@ -41,6 +45,7 @@ const seedDatabase = async () => {
         password: "Password123!",
         skills: ["Python", "Machine Learning", "Data Analysis", "FastAPI"],
         bio: "Data science undergrad exploring NLP and climate datasets.",
+        githubUsername: "rohan-verma",
       },
       {
         name: "Priya Nair",
@@ -48,6 +53,7 @@ const seedDatabase = async () => {
         password: "Password123!",
         skills: ["Marketing", "Business Strategy", "Pitch Decks", "Finance"],
         bio: "BBA student looking to team up with engineers for startup competitions.",
+        githubUsername: "priya-nair",
       },
     ]);
 
@@ -64,6 +70,9 @@ const seedDatabase = async () => {
         creator: aarav._id,
         teamSize: 4,
         status: "Open",
+        githubRepoUrl: "https://github.com/aarav-sharma/campus-ride",
+        githubRepoOwner: "aarav-sharma",
+        githubRepoName: "campus-ride",
       },
       {
         title: "EcoTrack - Hostel Energy & Waste Dashboard",
@@ -84,6 +93,9 @@ const seedDatabase = async () => {
         creator: maya._id,
         teamSize: 2,
         status: "Open",
+        githubRepoUrl: "https://github.com/maya-patel/studybuddy-ui-kit",
+        githubRepoOwner: "maya-patel",
+        githubRepoName: "studybuddy-ui-kit",
       },
       {
         title: "CropGuard - Plant Disease Detection Study",
@@ -94,6 +106,9 @@ const seedDatabase = async () => {
         creator: rohan._id,
         teamSize: 3,
         status: "Open",
+        githubRepoUrl: "https://github.com/rohan-verma/cropguard-ml",
+        githubRepoOwner: "rohan-verma",
+        githubRepoName: "cropguard-ml",
       },
       {
         title: "SkillSwap - Micro-Freelance Marketplace Plan",
@@ -135,7 +150,9 @@ const seedDatabase = async () => {
 
     console.log("Seed completed successfully!");
     console.log("Sample login credentials (password for all: Password123!):");
-    users.forEach((u) => console.log(`  - ${u.name}: ${u.email}`));
+    users.forEach((u) =>
+      console.log(`  - ${u.name}: ${u.email} (GitHub: @${u.githubUsername})`)
+    );
   } catch (error) {
     console.error("Seed error:", error.message);
     process.exitCode = 1;

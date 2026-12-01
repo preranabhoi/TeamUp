@@ -11,6 +11,10 @@ import {
   ClipboardList,
   AlertCircle,
   CheckCircle2,
+  FolderOpen,
+  Clock,
+  XCircle,
+  Github,
   X,
   Plus,
 } from "lucide-react";
@@ -29,6 +33,7 @@ const ProjectDetails = () => {
   const { showToast } = useToast();
 
   const [project, setProject] = useState(null);
+  const [workspaceGithubUrl, setWorkspaceGithubUrl] = useState("");
   const [myApplication, setMyApplication] = useState(null);
   const [acceptedMembers, setAcceptedMembers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +54,7 @@ const ProjectDetails = () => {
     teamSize: 2,
     status: "Open",
     requiredSkills: [],
+    githubRepoUrl: "",
   });
   const [editSkillInput, setEditSkillInput] = useState("");
   const [editError, setEditError] = useState("");
@@ -78,14 +84,18 @@ const ProjectDetails = () => {
           );
           setMyApplication(match || null);
         } catch {
-          // Non-fatal if fetching user applications fails
+          // Non-fatal
         }
       } else if (isAuthenticated && isOwner) {
         try {
-          const projReqs = await requestService.getProjectRequests(proj._id);
+          const [projReqs, wsData] = await Promise.all([
+            requestService.getProjectRequests(proj._id),
+            projectService.getProjectWorkspace(proj._id),
+          ]);
           setAcceptedMembers(
             (projReqs.requests || []).filter((r) => r.status === "Accepted")
           );
+          setWorkspaceGithubUrl(wsData.workspace?.githubRepoUrl || "");
         } catch {
           // Non-fatal
         }
@@ -144,6 +154,7 @@ const ProjectDetails = () => {
       teamSize: project.teamSize,
       status: project.status,
       requiredSkills: project.requiredSkills || [],
+      githubRepoUrl: workspaceGithubUrl || "",
     });
     setEditSkillInput("");
     setEditError("");
@@ -194,6 +205,7 @@ const ProjectDetails = () => {
         teamSize: Number(editData.teamSize),
         status: editData.status,
         requiredSkills: editData.requiredSkills,
+        githubRepoUrl: editData.githubRepoUrl.trim(),
       });
       setShowEditModal(false);
       showToast("Project updated successfully!", "success");
@@ -415,8 +427,15 @@ const ProjectDetails = () => {
             {isCreator ? (
               <div className="list-stack">
                 <Link
-                  to={`/projects/${project._id}/requests`}
+                  to={`/projects/${project._id}/workspace`}
                   className="btn btn-primary"
+                >
+                  <FolderOpen size={17} />
+                  <span>Open Workspace</span>
+                </Link>
+                <Link
+                  to={`/projects/${project._id}/requests`}
+                  className="btn btn-soft"
                 >
                   <ClipboardList size={17} />
                   <span>Manage Requests</span>
@@ -458,21 +477,47 @@ const ProjectDetails = () => {
                   Log In to Apply
                 </Link>
               </div>
-            ) : myApplication ? (
+            ) : myApplication?.status === "Accepted" ? (
+              <div className="list-stack">
+                <div className="alert alert-success" style={{ marginBottom: 0 }}>
+                  <CheckCircle2
+                    size={18}
+                    style={{ flexShrink: 0, marginTop: "2px" }}
+                  />
+                  <span>You are an accepted member of this project team.</span>
+                </div>
+                <Link
+                  to={`/projects/${project._id}/workspace`}
+                  className="btn btn-primary"
+                >
+                  <FolderOpen size={17} />
+                  <span>Open Workspace</span>
+                </Link>
+              </div>
+            ) : myApplication?.status === "Pending" ? (
               <div className="alert alert-info" style={{ marginBottom: 0 }}>
-                <CheckCircle2
+                <Clock
                   size={18}
                   style={{ flexShrink: 0, marginTop: "2px" }}
                 />
                 <div>
-                  <strong>You have already applied.</strong>
-                  <div style={{ marginTop: "6px" }}>
-                    Status:{" "}
-                    <span
-                      className={`badge badge-${myApplication.status.toLowerCase()}`}
-                    >
-                      {myApplication.status}
-                    </span>
+                  <strong>Application Pending</strong>
+                  <div style={{ marginTop: "4px", fontSize: "0.84rem" }}>
+                    Waiting for creator review. Workspace access unlocks once
+                    accepted.
+                  </div>
+                </div>
+              </div>
+            ) : myApplication?.status === "Rejected" ? (
+              <div className="alert alert-error" style={{ marginBottom: 0 }}>
+                <XCircle
+                  size={18}
+                  style={{ flexShrink: 0, marginTop: "2px" }}
+                />
+                <div>
+                  <strong>Application Rejected</strong>
+                  <div style={{ marginTop: "4px", fontSize: "0.84rem" }}>
+                    Your request to join this project was not accepted.
                   </div>
                 </div>
               </div>
@@ -506,7 +551,9 @@ const ProjectDetails = () => {
         <div className="modal-overlay" role="dialog" aria-modal="true">
           <div className="modal-card">
             <div className="modal-header">
-              <h3 className="modal-title">Apply to Join &ldquo;{project.title}&rdquo;</h3>
+              <h3 className="modal-title">
+                Apply to Join &ldquo;{project.title}&rdquo;
+              </h3>
               <button
                 type="button"
                 className="toast-close"
@@ -653,21 +700,44 @@ const ProjectDetails = () => {
                 </div>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="edit-team-size" className="form-label">
-                  Maximum Team Size
-                </label>
-                <input
-                  id="edit-team-size"
-                  type="number"
-                  min={2}
-                  max={50}
-                  className="form-input"
-                  value={editData.teamSize}
-                  onChange={(e) =>
-                    setEditData((p) => ({ ...p, teamSize: e.target.value }))
-                  }
-                />
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label htmlFor="edit-team-size" className="form-label">
+                    Maximum Team Size
+                  </label>
+                  <input
+                    id="edit-team-size"
+                    type="number"
+                    min={2}
+                    max={50}
+                    className="form-input"
+                    value={editData.teamSize}
+                    onChange={(e) =>
+                      setEditData((p) => ({ ...p, teamSize: e.target.value }))
+                    }
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="edit-github-url" className="form-label">
+                    <span className="meta-item">
+                      <Github size={14} /> GitHub Repository URL
+                    </span>
+                  </label>
+                  <input
+                    id="edit-github-url"
+                    type="url"
+                    className="form-input"
+                    placeholder="https://github.com/owner/repo"
+                    value={editData.githubRepoUrl}
+                    onChange={(e) =>
+                      setEditData((p) => ({
+                        ...p,
+                        githubRepoUrl: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
               </div>
 
               <div className="form-group">

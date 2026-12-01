@@ -44,6 +44,11 @@ export const projectService = {
     return data;
   },
 
+  async getProjectWorkspace(projectId) {
+    const { data } = await api.get(`/projects/${projectId}/workspace`);
+    return data;
+  },
+
   async createProject(payload) {
     const { data } = await api.post("/projects", payload);
     return data;

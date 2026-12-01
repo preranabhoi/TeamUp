@@ -79,6 +79,11 @@ export const AuthProvider = ({ children }) => {
     setSessionExpired(false);
   };
 
+  const updateUser = (updatedUser) => {
+    setUser(updatedUser);
+    sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updatedUser));
+  };
+
   const login = async (credentials) => {
     const data = await authService.login(credentials);
     persistAuth(data.token, data.user);
@@ -108,6 +113,7 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        updateUser,
         refreshUser: fetchCurrentUser,
       }}
     >
